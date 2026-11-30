@@ -81,4 +81,20 @@ class SoftmaxWithLoss:
         검증: dx의 전체 합은 0에 가까워야 합니다. 왜 그런지 설명할 수 있어야 합니다.
         """
         # TODO: 위 1~3 순서대로 구현하세요.
+        # 1
+        y = self.y_prob.copy()
+        
+        # 2
+        batch_size = self.y_true.shape[0]
+        y[np.arange(batch_size), self.y_true] -= 1
+        
+        # 3
+        # dx = (self.y_prob - self.y_true) / batch_size
+        dx = y / batch_size
+        
+        return dx
+    
+        # dx 는 기울기 = 예측과 정답의 차이. 예측과 정답의 차이가 적을수록 정확하기 때문
+        # dx 는 logits 에 대한 손실의 기울기 = 예측과 정답의 차이. 예측과 정답의 차이가 적을수록 정확하기 때문
+        
         raise NotImplementedError("SoftmaxWithLoss.backward를 구현하세요.")
