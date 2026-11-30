@@ -6,7 +6,7 @@
 
 | 반 | 팀명 | 팀원 | 구현·리뷰 방식 |
 | --- | --- | --- | --- |
-|  |  |  |  |
+| 302 | 4 | 이서연 | 구현은 책 위주로 확인, AI 에게 리뷰 및 이해도 확인 |
 
 ## 1. 전체 학습 흐름
 
@@ -87,8 +87,11 @@ loss
 
 | 증상 | 처음 세운 가설 | 확인한 최소 입력 | 실제 원인 | 수정 후 검증 |
 | --- | --- | --- | --- | --- |
-|  |  |  |  |  |
-|  |  |  |  |  |
+| shape mismatch (128,) (1000,) | 파라미터 값 오류 | (128, 10) (1000,) | iterate_minibatches 로 정제된 값이 아닌 원본 값을 넘기고 있었음 | `pytest tests/ -q` 전체 36 passed |
+| `SoftmaxWithLoss.backward`에서 `self.y_prob - self.y_true`가 shape 불일치 | dx = 예측 - 정답이므로 `y_prob`에서 `y_true`를 바로 빼면 된다고 생각함 | `y_prob=[[0.1,0.7,0.2],[0.6,0.3,0.1]]`, `y_true=[1,2]`로 손계산 | `y_prob`는 (N, 10), `y_true`는 one-hot이 아닌 레이블 번호 (N,)라서 바로 뺄 수 없음. N=10이면 broadcasting으로 에러 없이 틀린 값이 나옴 | 복사본의 `[np.arange(N), y_true]` 위치에서 1을 뺀 뒤 N으로 나누도록 수정. 손계산 결과 `[[0.05,-0.15,0.10],[0.30,0.15,-0.45]]`, 행 합 0 확인, `pytest tests/ -q` 36 passed |
+| `pytest` 수집 단계에서 ERROR 3개, `SyntaxError: invalid decimal literal` (`losses.py` 65줄) | 원인을 몰라 에러 로그 전체를 공유함 | 에러 3개의 import 경로 비교 → 모두 `from losses import SoftmaxWithLoss`에서 실패 | `np.clip(..., 1e - 7, 1.0)`처럼 띄어 쓴 `1e - 7`을 Python이 숫자 하나로 읽지 못함. 원인 하나가 import하는 테스트 파일 3개에서 동시에 드러남 | `1e-7`로 붙여 쓰도록 수정 후 테스트 수집 정상, `pytest tests/ -q` 36 passed |
+| `SoftmaxWithLoss.backward` 두 번째 시도에서 `y[self.y_prob[np.arange(batch_size), self.y_true]] -= 1` 실패 | 정답 위치를 고르려면 `y_prob`의 정답 값이 필요하다고 생각함 | 같은 예시 `y_prob=[[0.1,0.7,0.2],[0.6,0.3,0.1]]`, `y_true=[1,2]`에서 안쪽 식 값 확인 → `[0.7, 0.1]` | 위치로 꺼낸 확률 값(실수)을 다시 인덱스로 사용해 IndexError. 같은 코드에서 `batch_size`를 정의하기 전에 사용함 | `batch_size` 정의를 위로 옮기고 `y[np.arange(batch_size), self.y_true] -= 1`로 위치를 직접 지정. `pytest tests/ -q` 36 passed |
+
 
 ## 6. 참고와 AI 사용 기록
 
