@@ -50,6 +50,14 @@ class ReLU:
             ReLU 입력에 대한 gradient. forward 때 x <= 0이었던 위치는 0입니다.
 
         생각해 볼 점: 왜 forward의 mask를 그대로 재사용할 수 있을까요?
+        - self.mask 는 x<=0 이었던 위치를 기록한 것이라, 그대로 재사용할 수 있다.
+        - x<=0인 위치는 x 가 변해도 출력이 0으로 그대로이다. forward 의 mask 위치가 곧 기울기를 0으로 만들 위치
+        - 기울기 0은 손실에 영향이 없다.
         """
         # TODO: forward에서 저장한 self.mask를 이용해 gradient가 흐를 위치만 남기세요.
+        dout[self.mask] = 0
+        dx = dout
+        
+        return dx
+        
         raise NotImplementedError("ReLU.backward를 구현하세요.")
