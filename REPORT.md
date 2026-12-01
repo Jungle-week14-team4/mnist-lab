@@ -37,18 +37,18 @@ loss
 
 Backward 안에서는 층을 forward 반대 순서로 부름. 각 층은 자기 출력의 gradient(dout)를 받아야 입력의 gradient(dx)를 구할 수 있고, 그 dx가 앞 층의 dout이 됨. 층 내부 코드가 역순인 건 아니고 network.py가 층을 부르는 순서만 뒤집음.
 
-Backward와 Update 순서를 바꾸면 에러가 날 줄 알았는데 에러는 안 남. grads가 0으로 초기화돼 있어서 첫 배치는 변화가 없고, 그 뒤로는 한 배치 전 gradient로 갱신됨.
+Backward와 Update 순서를 바꾸면 grads가 0으로 초기화돼 있어서 첫 배치는 변화가 없고, 그 뒤로는 한 배치 전 gradient로 갱신됨. 명시적 에러는 없지만 틀린 계산결과로 계속 감.
 
 ## 2. 핵심 구현
 
 ### 2.1 Affine
 
 - `x @ W + b`에서 각 배열의 shape:
-  x `(B, 784)`, W `(784, 128)`, b `(128,)`, 출력 `(B, 128)`. `(a, b) @ (b, c) = (a, c)`라서 x의 열 수와 W의 행 수(784)가 같아야 함. b는 뉴런마다 하나라 B 차원이 없고 broadcasting으로 모든 행에 더해짐. 처음엔 b도 `(B, 128)`인 줄 알았음.
+  x `(B, 784)`, W `(784, 128)`, b `(128,)`, 출력 `(B, 128)`. `(a, b) @ (b, c) = (a, c)`라서 x의 열 수와 W의 행 수(784)가 같아야 함. b는 뉴런마다 하나라 B 차원이 없고 broadcasting으로 모든 행에 더해짐. 
 - `dW = x.T @ dout`이 되는 이유:
-  gradient는 원래 값과 shape가 같아야 해서 dW는 `(784, 128)`. 가진 건 x `(B, 784)`와 dout `(B, 128)`인데 곱해서 `(784, 128)`이 나오는 건 `x.T @ dout`뿐임. `dout.T @ x`는 `(128, 784)`가 나와서 안 맞음. dx도 같은 식으로 `dout @ W.T` = `(B, 784)`.
+  gradient는 원래 값과 shape가 같아야 해서 dW는 `(784, 128)`. 가진 건 x `(B, 784)`와 dout `(B, 128)`인데 곱해서 `(784, 128)`이 나오는 건 `x.T @ dout`뿐. `dout.T @ x`는 `(128, 784)`가 나와서 안됌. dx도 같은 식으로 `dout @ W.T` = `(B, 784)`.
 - `db`를 batch 방향으로 합산하는 이유:
-  b 하나가 forward에서 B개 샘플 전부에 더해졌으니까, 그 B개에서 돌아온 gradient를 다 더해야 b 하나의 gradient가 됨. `np.sum(dout, axis=0)`을 하면 B축이 사라져서 `(128,)`, b와 shape가 같아짐.
+  b 하나가 forward에서 B개 샘플 전부에 더해졌으니까 그 B개에서 돌아온 gradient를 다 더해야 b 하나의 gradient가 됨. `np.sum(dout, axis=0)`을 하면 B축이 사라져서 `(128,)`, b와 shape가 같아짐.
 - forward 입력을 저장해야 하는 이유:
   backward에서 `dW = x.T @ dout` 계산할 때 써야 해서. forward의 지역 변수는 함수가 끝나면 없어지니까 `self.x`에 넣어 둠.
 
@@ -66,9 +66,9 @@ Backward와 Update 순서를 바꾸면 에러가 날 줄 알았는데 에러는 
 - max-shift를 적용한 이유:
   `exp(1000)`은 inf가 됨. 행마다 최댓값을 빼면 `[1000, 1001, 1002]`가 `[-2, -1, 0]`이 돼서 괜찮음. `exp(z - c) = exp(z) / exp(c)`라 분자 분모에서 약분돼서 확률은 그대로.
 - 모든 logits가 같을 때 loss가 `ln(10)`인 이유:
-  logits가 같으면 확률이 전부 1/10이고 `-log(1/10) = ln(10) ≈ 2.3026`. 찍는 모델의 loss라서 학습 시작 직후 loss가 이 근처면 forward는 정상. 처음엔 "학습이 안 돼서"라고 답했는데 그건 이유가 아니라 이 값이 뜻하는 것이었음.
+  logits가 같으면 확률이 전부 1/10이고 `-log(1/10) = ln(10) ≈ 2.3026`. 학습 시작 직후는 아직 학습이 충분히 진행되지 않은 상태이기 때문에 loss가 이 근처면 forward는 정상. 
 - gradient가 `(확률 - 정답 one-hot) / batch_size`가 되는 의미:
-  정답 칸은 `확률 - 1`이라 음수, 오답 칸은 양수. 음수면 그 logit을 올릴 때 loss가 줄어듦(처음엔 반대로 알았음). 그래서 정답 점수는 올리고 오답 점수는 내리는 방향. 한 행의 합은 0. `/ batch_size`는 forward에서 평균을 냈기 때문. 코드는 확률을 `.copy()`한 다음 `dx[np.arange(B), y_true] -= 1`로 샘플마다 정답 칸 하나만 1을 뺌. `self.y_prob`를 직접 고치면 forward 기록이 망가져서 복사함.
+  정답 칸은 `확률 - 1`이라 음수, 오답 칸은 양수. 음수면 그 logit을 올릴 때 loss가 줄어듦. 그래서 정답 점수는 올리고 오답 점수는 내리는 방향으로. `/ batch_size`는 forward에서 평균을 냈기 때문에 한 행의 합은 0. 코드는 확률을 `.copy()`한 다음 `dx[np.arange(B), y_true] -= 1`로 샘플마다 정답 칸 하나만 1을 뺌. `self.y_prob`를 직접 고치면 forward 기록이 망가져서 복사해야함.
 
 ### 2.4 SGD와 학습 루프
 
@@ -92,9 +92,7 @@ Backward와 Update 순서를 바꾸면 에러가 날 줄 알았는데 에러는 
 | 학습 Smoke | 인공 데이터 | 1.650 -> 0.007 (1000장, Adam lr 0.001, 5 epoch), 테스트 6개 통과 | 네 단계 연결과 parameter 변화 |
 | 전체 테스트 | `pytest tests/ -v` | 36 passed | 전체 불변조건 |
 
-인공 데이터 정확도 검사는 학습 연결을 확인하는 테스트일 뿐 MNIST 성능 목표가 아닙니다.
-
-gradient check는 hidden 128 모델에 128장을 넣고 따로 재 봄. 파라미터마다 gradient가 가장 큰 칸을 골라 수치 미분 `(loss(param + eps) - loss(param - eps)) / (2 * eps)` 값과 backward 값을 비교했고 차이는 1e-11 정도였음 (`python tools/plot_report.py`).
+gradient check는 hidden 128 모델에 128장을 넣고 따로 잼. 파라미터마다 gradient가 가장 큰 칸을 골라 수치 미분 `(loss(param + eps) - loss(param - eps)) / (2 * eps)` 값과 backward 값을 비교했고 차이는 1e-11 정도 (`python tools/plot_report.py`).
 
 | 파라미터 | 위치 | 수치 미분 | backward | 차이 |
 | --- | --- | --- | --- | --- |
@@ -116,15 +114,13 @@ gradient check는 hidden 128 모델에 128장을 넣고 따로 재 봄. 파라�
 | 관찰한 정확도 | 97.05% (test 10,000장) |
 | 실행 시간 | 약 191초 |
 
-정확도는 실행 상태를 관찰하기 위한 값이며 제출 통과 기준이 아닙니다. 학습 전후 예측이 어떻게 달라졌는지 한두 문장으로 적으세요.
-
-학습 전 테스트 정확도는 9.87%로 찍는 수준이었고 10 epoch 뒤 97.05%. loss는 처음에 빨리 줄고(epoch 1에서 2 사이 0.21) 갈수록 느려짐(epoch 9에서 10 사이 0.008). 잘 맞힐수록 `확률 - 정답`이 작아져서 gradient도 작아지기 때문.
+학습 전 테스트 정확도는 9.87%로 10개 중에 하나를 찍는 수준이었고 10 epoch 뒤 정확도는 97.05%. loss는 처음에 빨리 줄고(epoch 1에서 2 사이 0.21) 갈수록 느려짐(epoch 9에서 10 사이 0.008). 잘 맞힐수록 `확률 - 정답`이 작아져서 gradient도 작아지기 때문.
 
 ![MNIST baseline 학습 loss](figures/loss_curve.png)
 
 연한 선은 배치 하나의 loss, 진한 선은 epoch 평균. 첫 배치의 loss는 2.38로 ln(10) 근처에서 시작하고 첫 epoch 안에서 대부분 내려감. 표의 "첫 epoch loss 0.4561"은 그 epoch의 평균이라 출발점보다 훨씬 낮음.
 
-97.05%는 돌릴 때마다 똑같이 나옴. 가중치 초기화(`TwoLayerNet(seed=0)`)와 배치를 섞는 순서(`train(seed=0)`)가 둘 다 seed 0으로 고정돼 있어서, 같은 식으로 구현하면 같은 값에 도착함. seed를 하나씩 바꿔서 다시 학습해 보니 소수점 아래가 달라졌음.
+정확도 97.05%는 돌릴 때마다 똑같이 나옴. 가중치 초기화(`TwoLayerNet(seed=0)`)와 배치를 섞는 순서(`train(seed=0)`)가 둘 다 seed 0으로 고정돼 있어서, 같은 식으로 구현하면 같은 값에 도착함. seed를 하나씩 바꿔서 다시 학습해 보니 소수점 아래가 달라졌음.
 
 | 모델 seed | 학습 seed | 첫 epoch loss | 마지막 epoch loss | 관찰한 정확도 |
 | --- | --- | --- | --- | --- |
@@ -138,7 +134,7 @@ gradient check는 hidden 128 모델에 128장을 넣고 따로 재 봄. 파라�
 | --- | --- | --- | --- | --- |
 | Affine.forward에서 `ValueError` (shape (2,2)와 (2,3)) | 곱하기니까 `x * self.W` | x `(2,2)`, W `(2,3)` 손계산 | `*`는 같은 자리끼리 곱. 행렬 곱은 `@` | Affine forward 테스트 4개 통과 |
 | SoftmaxWithLoss.backward 값 불일치 | 정답 칸은 확률이 가장 큰 칸이라 `max(...) - 1` | y_prob `[[.7,.2,.1],[.3,.6,.1]]`, y_true `[0,1]` | 정답 칸은 y_true로 찾아야 함. `a = b`는 복사가 안 됨. `y_prob[0]`은 첫 행이고 행 수는 `.shape[0]` | 기대값 `[[-0.15,0.1,0.05],[0.15,-0.2,0.05]]`, 합 0, 테스트 11개 통과 |
-| gradient check 중 ReLU 줄(`activations.py:59`)에서 shape 에러, Affine 테스트는 `assert (4, 784) == (128,)` | db와 dx 식을 서로 바꿔 씀 | x `(2,2)`, W `(2,3)`, dout `[[1,0,0],[0,1,0]]` | Affine.backward에서 db와 dx 자리가 바뀜. 에러는 ReLU에서 났는데 원인은 Affine이었음 | dW `[[1,3,0],[2,4,0]]`, db `[1,1,0]`, dx `[[1,4],[2,5]]`, Affine 8개와 gradient check 2개 통과 |
+| gradient check 중 ReLU 줄(`activations.py:59`)에서 shape 에러, Affine 테스트는 `assert (4, 784) == (128,)` | db와 dx 식을 서로 바꿔 씀 | x `(2,2)`, W `(2,3)`, dout `[[1,0,0],[0,1,0]]` | Affine.backward에서 db와 dx 자리가 바뀜. | dW `[[1,3,0],[2,4,0]]`, db `[1,1,0]`, dx `[[1,4],[2,5]]`, Affine 8개와 gradient check 2개 통과 |
 | train()에서 `SyntaxError: cannot assign to function call` | 값을 넘기려고 `model.backward() = criterion.backward()` | 해당 줄 | 넘길 값은 괄호 안에 써야 함. `criterion(...)`, `optimizer(...)`처럼 메서드 이름도 빠뜨림 | 다음 오류로 진행 |
 | train()에서 `TypeError: backward() takes 1 positional argument but 2 were given` | loss를 미분하니까 `criterion.backward(loss)` | 해당 줄 | 1개는 self. backward는 forward가 저장한 확률과 정답을 쓰니까 인자가 없음 | Smoke 6개, 전체 36개 통과 |
 
@@ -151,5 +147,5 @@ gradient check는 hidden 128 모델에 128장을 넣고 따로 재 봄. 파라�
 ## 7. 회고
 
 - 이제 코드와 shape으로 설명할 수 있는 개념: Affine forward와 backward를 `(a, b) @ (b, c) = (a, c)`로 맞추는 법, ReLU가 mask를 backward에서 다시 쓰는 이유, softmax gradient가 `확률 - 정답`인 것, 파라미터를 제자리에서 갱신해야 하는 이유.
-- 아직 설명하기 어려운 개념: `dW = x.T @ dout`은 shape로는 맞추겠는데 chain rule로 유도는 못 함. `dx[np.arange(B), y_true]` 같은 인덱싱은 아직 표를 그려 봐야 읽힘. loss가 줄어도 일반화는 별개라는 부분은 책 6.4절을 더 봐야 함.
-- 다시 구현한다면 먼저 확인할 것: 코드 쓰기 전에 작은 배열로 shape와 기대값부터 적기. `a = b`가 복사인지 확인하기. 에러가 나면 그 줄보다 그 줄에 값을 넘긴 앞 단계부터 보기. 테스트 돌리기 전에 저장했는지 보기.
+- 아직 설명하기 어려운 개념: `dW = x.T @ dout`은 shape로는 맞추겠는데 chain rule로 유도는 못 함. `dx[np.arange(B), y_true]` 같은 인덱싱은 아직 표를 그려 봐야 읽힘. 
+- 다시 구현한다면 먼저 확인할 것: 코드 쓰기 전에 작은 배열로 shape와 기대값부터 적기. `a = b`가 복사인지 확인하기. 에러가 나면 그 줄보다 그 줄에 값을 넘긴 앞 단계부터 보기. 
