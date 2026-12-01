@@ -48,7 +48,9 @@ loss
 ### 2.2 ReLU
 
 - forward에서 저장한 mask:
+> 0 이하인 위치를 True 값으로 가지고 있다.
 - backward에서 gradient가 0이 되는 위치와 이유:
+> 음수일 때 0이 된다. Relu 곡선은 음수 구간에서 평평하기 때문에 음수는 0이 된다.
 
 ### 2.3 SoftmaxWithLoss
 
