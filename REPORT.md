@@ -35,9 +35,15 @@ loss
 ### 2.1 Affine
 
 - `x @ W + b`에서 각 배열의 shape:
-- `dW = x.T @ dout`이 되는 이유:
+> x : (N, D) <br/> 
+> W : (D, M) <br/> 
+> b : (M,)
+- `dW = x.T @ dout`이 되는 이유: @
+> chain rule 에 따라 dW 의 값은 x * dout 가 된다. x.T인 이유는 W는 모든 샘플이 같이 쓰기 때문에, 각 샘플이 주는 기울기를 다 더해야 한다.
 - `db`를 batch 방향으로 합산하는 이유:
+> batch 는 샘플 축 방향인데,b도 모든 샘플이 같이 써서 모든 샘플에 더해야한다
 - forward 입력을 저장해야 하는 이유:
+> backward 에서 기울기를 계산하는 곳에 필요하기 때문에. backward 는 인자로 dout 만 받기 때문에.
 
 ### 2.2 ReLU
 
@@ -79,7 +85,7 @@ loss
 | epochs / batch size | 10 / 128 |
 | 파라미터 수 | 101,770 |
 | 첫 epoch loss | 0.4561 |
-| 마지막 epoch loss | 0.0903 |
+| 마지막 epoch loss | 2.4359 → 0.4561 → 0.0903 |
 | 관찰한 정확도 | 97.05% (test 10,000장) |
 | 실행 시간 | 약 2.1s (10 epoch 누적) |
 
